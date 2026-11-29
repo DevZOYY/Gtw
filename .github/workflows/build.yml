@@ -3,8 +3,6 @@ name: Build Zoy Nebula Client
 on:
   push:
     branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
@@ -26,14 +24,33 @@ jobs:
         with:
           gradle-version: '8.12'
 
-      - name: Build Fabric Mod JAR
-        run: gradle build --no-daemon
+      - name: Unpack ZIP & Build Fabric Mod JAR
+        run: |
+          ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+          if [ -n "$ZIP_FILE" ] && [ -z "$(find . -maxdepth 3 -name 'build.gradle')" ]; then
+            echo "Extracting $ZIP_FILE..."
+            unzip -o "$ZIP_FILE"
+          fi
+
+          BUILD_FILE=$(find . -maxdepth 3 -name "build.gradle" | head -n 1)
+          if [ -z "$BUILD_FILE" ]; then
+            echo "ERROR: File build.gradle atau .zip tidak ditemukan!"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$BUILD_FILE")
+          echo "Building project in: $PROJECT_DIR"
+          cd "$PROJECT_DIR"
+          gradle build --no-daemon
+
+          mkdir -p "$GITHUB_WORKSPACE/output_jars"
+          cp build/libs/*.jar "$GITHUB_WORKSPACE/output_jars/"
 
       - name: Upload Compiled Mod JAR
         uses: actions/upload-artifact@v4
         with:
           name: ZoyNebulaClient-1.21.11
           path: |
-            build/libs/*.jar
-            !build/libs/*-sources.jar
+            output_jars/*.jar
+            !output_jars/*-sources.jar
             
